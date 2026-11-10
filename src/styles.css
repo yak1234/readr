@@ -1,0 +1,170 @@
+@import url("https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,300;0,7..72,400;0,7..72,500;0,7..72,600;1,7..72,300;1,7..72,400;1,7..72,500&family=Inter:wght@300;400;500;600&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&display=swap");
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button {
+  font: inherit;
+}
+
+/* Title bar can drag the window (macOS hiddenInset). */
+.readr-drag {
+  -webkit-app-region: drag;
+}
+.readr-no-drag,
+.readr-drag button,
+.readr-drag select {
+  -webkit-app-region: no-drag;
+}
+
+.readr-no-select {
+  user-select: none;
+}
+
+.readr-hover:hover {
+  background: var(--hover) !important;
+}
+
+.readr-outline:hover {
+  border-color: var(--accent) !important;
+  color: var(--text) !important;
+}
+
+/* Words and sentences */
+.readr-sentence:hover {
+  background-color: var(--sentence-hover);
+}
+.readr-word {
+  cursor: pointer;
+  border-radius: 2px;
+  transition: box-shadow 0.12s;
+}
+.readr-word:hover {
+  box-shadow: inset 0 -1.5px 0 0 currentColor;
+}
+/* The phrase a right-click selection snapped to (CSS Custom Highlight, set by src/lib/selection-actions.ts,
+   which also sets --readr-snap from the reading style's snapHighlight token). */
+::highlight(readr-snap) {
+  background-color: var(--readr-snap);
+}
+
+/* First paragraph drop cap, as in the design */
+.readr-dropcap::first-letter {
+  float: inline-start; /* the right in a right-to-left article */
+  font-size: 4.2em;
+  line-height: 0.75;
+  padding-block-start: 8px;
+  padding-inline-end: 8px;
+  font-weight: 400;
+}
+
+/* "Hide until hover" translations */
+.readr-blur {
+  filter: blur(4px);
+  transition: filter 0.2s ease;
+  cursor: default;
+}
+.readr-blur:hover {
+  filter: none;
+}
+
+@keyframes readr-shimmer {
+  0% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+  100% { opacity: 0.45; }
+}
+.readr-shimmer {
+  animation: readr-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes readr-arrive {
+  from { opacity: 0.5; }
+  to { opacity: 1; }
+}
+.readr-arrive {
+  animation: readr-arrive 0.3s ease-out;
+}
+
+/* Teleprompter lines (Live TV): a line steps back calmly as the next one settles in under it. */
+.readr-prompt-line {
+  transition: opacity 0.7s ease;
+}
+.readr-prompt-text {
+  transition: font-size 0.5s ease, opacity 0.5s ease;
+}
+@keyframes readr-prompt-in {
+  from { opacity: 0.35; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.readr-prompt-in {
+  animation: readr-prompt-in 0.6s ease-out;
+}
+
+@keyframes readr-spin {
+  to { transform: rotate(360deg); }
+}
+.readr-spin {
+  animation: readr-spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .readr-shimmer,
+  .readr-arrive,
+  .readr-prompt-in,
+  .readr-spin {
+    animation: none;
+  }
+  .readr-prompt-line,
+  .readr-prompt-text {
+    transition: none;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 120, 105, 0.25);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+.readr-source .readr-source-remove { opacity: 0; transition: opacity 0.15s; }
+.readr-source:hover .readr-source-remove { opacity: 1; }
+
+
+/* Menus (Radix dropdown): above the title bar, the highlighted item follows the keyboard or the pointer. */
+.readr-menu {
+  z-index: 100;
+  min-width: 160px;
+  padding: 4px;
+  border-radius: 8px;
+  font-size: 12px;
+  outline: none;
+}
+.readr-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+.readr-menu-item[data-highlighted] {
+  background: var(--hover);
+}
