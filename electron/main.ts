@@ -37,6 +37,7 @@ import { isHttpUrl, radioArticle, tvArticle } from "../shared/live";
 import { liveClips, liveTranslated, registerLiveIpc, stopLive, type LiveStation } from "./live";
 import { closeDangling, prune as pruneLiveHistory, saveTranslations as keepPastTranslations } from "./live-history";
 import * as activity from "./activity";
+import { createUpdateCheck } from "./update-check";
 import { closeFloating, isFloatingSender, registerFloatingIpc } from "./floating";
 import { registerCardsIpc } from "./cards-ipc";
 import { registerLiveHistoryIpc } from "./live-history-ipc";
@@ -374,7 +375,9 @@ function registerIpc() {
     const channel = knownChannel(url);
     if (channel) return { ok: true, article: tvArticle(channel) };
     const stored = await libraryReady();
-    const cached = stored ? await store.getArticle(store.articleIdFor(url)) : null;
+    // An address that redirected was saved under its final address's id, and is found by its own too.
+    const requestedId = store.articleIdFor(url);
+    const cached = stored ? await store.getArticle(requestedId) : null;
     if (cached && cached.blocks.length > 0) {
       if (fromMain(e)) articleOpened(cached.id);
       return { ok: true, article: cached };
@@ -394,8 +397,10 @@ function registerIpc() {
       }
     }
     if (stored && result.ok && result.article && !result.paywalled) {
-      await store.saveArticle(result.article);
-      if (fromMain(e)) articleOpened(result.article.id);
+      // Read again, a saved article keeps its progress and translations: the reader is given those.
+      const saved = await store.saveArticle(result.article, { requestedId });
+      result = { ...result, article: saved };
+      if (fromMain(e)) articleOpened(saved.id);
     }
     return result;
   });
@@ -595,6 +600,13 @@ function registerIpc() {
     sidecar.lookup(word, sentence, lang, tgt, typeof offset === "number" ? offset : undefined),
   );
   ipcMain.handle("warmAnalysis", (_e, lang: string) => (typeof lang === "string" ? sidecar.warmAnalysis(lang) : undefined));
+  // Only the app people install asks whether there is a newer one (not a run from the project, nor a test).
+  const updates = app.isPackaged && !process.env.READR_SMOKE ? createUpdateCheck({ current: app.getVersion() }) : null;
+  ipcMain.handle("update:available", (e) => (updates && fromMain(e) ? updates.latest() : null));
+  ipcMain.handle("update:open", async (e) => {
+    const update = updates && fromMain(e) ? await updates.latest() : null;
+    if (update) await shell.openExternal(update.url);
+  });
   ipcMain.handle("sidecarStatus", () => sidecar.sidecarStatus());
   ipcMain.handle("ttsStatus", () => sidecar.ttsStatus());
   ipcMain.handle("speak", (_e, text: string, lang: string, voice: string, quality: "fast" | "best") =>
@@ -602,84 +614,89 @@ function registerIpc() {
   );
 }
 
-// One Readr at a time: launching it again brings the open window forward.
+// One Readr at a time: launching it again brings the open window forward. The second launch only
+// quits: it starts nothing (no window, helpers or database) and has no quit handling of its own.
 if (!app.requestSingleInstanceLock()) app.quit();
-app.on("second-instance", () => {
-  if (!mainWindow) return;
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.show();
-  mainWindow.focus();
-});
+else startReadr();
 
-app.whenReady().then(() => {
-  // Run from the project (not packaged), the Dock would show Electron's icon.
-  const icon = path.join(app.getAppPath(), "build", "icon.png");
-  if (!app.isPackaged && fs.existsSync(icon)) app.dock?.setIcon(icon);
-  configureSession(newsSession());
-  libraryStartup.open(); // the upgrade itself runs when the window asks (it knows the app's language)
-  libraryStartup.startAfter(15_000); // ...or anyway, should the window never load
-  registerIpc();
-  registerCardsIpc({
-    database: () => libraryStartup.database(),
-    fromMain,
-    fromFloating: isFloatingSender,
-    changed: () => mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.send("cards:changed"),
-    clipFor: (id) => liveClips.clip(id),
-    chooseExportFolder: async () => {
-      const options: Electron.OpenDialogOptions = {
-        title: "Export cards for Anki",
-        message: "Choose a folder for the cards file and their audio.",
-        buttonLabel: "Export",
-        defaultPath: app.getPath("documents"),
-        properties: ["openDirectory", "createDirectory"],
-      };
-      const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
-      return r.canceled ? null : r.filePaths[0] ?? null;
-    },
+function startReadr() {
+  app.on("second-instance", () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
   });
-  registerLiveHistoryIpc({ database: () => libraryStartup.database(), fromMain });
-  registerSelectionState((e) => fromMain(e) || isFloatingSender(e));
-  registerLiveIpc(() => mainWindow, knownLive, () => libraryStartup.current());
-  void pruneLive();
-  setInterval(() => void pruneLive(), PRUNE_EVERY_MS).unref();
-  registerFloatingIpc({
-    getMain: () => mainWindow,
-    fromMain,
-    preload: path.join(__dirname, "preload.js"),
-    devUrl: DEV_URL,
-    indexHtml: path.join(__dirname, "..", "..", "dist", "index.html"),
-    hidden: Boolean(process.env.READR_HIDDEN),
-    onCreate: (w) => attachSelectionMenu(w).catch((err) => console.error("The right-click menu couldn't load:", err)),
-  });
-  void sidecar.startSidecar().then(() => {
-    // The packaged app's smoke test (scripts/smoke-packaged.mjs) asks the helpers directly.
-    if (process.env.READR_SMOKE) console.log("SMOKE " + JSON.stringify(sidecar.helperAddresses()));
-  });
-  createMainWindow();
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
-  });
-});
 
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
-});
+  app.whenReady().then(() => {
+    // Run from the project (not packaged), the Dock would show Electron's icon.
+    const icon = path.join(app.getAppPath(), "build", "icon.png");
+    if (!app.isPackaged && fs.existsSync(icon)) app.dock?.setIcon(icon);
+    configureSession(newsSession());
+    libraryStartup.open(); // the upgrade itself runs when the window asks (it knows the app's language)
+    libraryStartup.startAfter(15_000); // ...or anyway, should the window never load
+    registerIpc();
+    registerCardsIpc({
+      database: () => libraryStartup.database(),
+      fromMain,
+      fromFloating: isFloatingSender,
+      changed: () => mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.send("cards:changed"),
+      clipFor: (id) => liveClips.clip(id),
+      chooseExportFolder: async () => {
+        const options: Electron.OpenDialogOptions = {
+          title: "Export cards for Anki",
+          message: "Choose a folder for the cards file and their audio.",
+          buttonLabel: "Export",
+          defaultPath: app.getPath("documents"),
+          properties: ["openDirectory", "createDirectory"],
+        };
+        const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+        return r.canceled ? null : r.filePaths[0] ?? null;
+      },
+    });
+    registerLiveHistoryIpc({ database: () => libraryStartup.database(), fromMain });
+    registerSelectionState((e) => fromMain(e) || isFloatingSender(e));
+    registerLiveIpc(() => mainWindow, knownLive, () => libraryStartup.current());
+    void pruneLive();
+    setInterval(() => void pruneLive(), PRUNE_EVERY_MS).unref();
+    registerFloatingIpc({
+      getMain: () => mainWindow,
+      fromMain,
+      preload: path.join(__dirname, "preload.js"),
+      devUrl: DEV_URL,
+      indexHtml: path.join(__dirname, "..", "..", "dist", "index.html"),
+      hidden: Boolean(process.env.READR_HIDDEN),
+      onCreate: (w) => attachSelectionMenu(w).catch((err) => console.error("The right-click menu couldn't load:", err)),
+    });
+    void sidecar.startSidecar().then(() => {
+      // The packaged app's smoke test (scripts/smoke-packaged.mjs) asks the helpers directly.
+      if (process.env.READR_SMOKE) console.log("SMOKE " + JSON.stringify(sidecar.helperAddresses()));
+    });
+    createMainWindow();
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
+    });
+  });
 
-// Quitting waits for the database to close (its last writes checkpointed), then exits (with process.exitCode,
-// which the test harnesses set to report their checks).
-let quitting = false;
-app.on("before-quit", (e) => {
-  e.preventDefault();
-  if (quitting) return;
-  quitting = true;
-  closeFloating();
-  const liveEnded = stopLive();
-  stopModel();
-  sidecar.stopSidecar();
-  // The live session ends (its last sentences saved) before the database closes. Neither may keep
-  // the app from quitting.
-  const closeTimeout = new Promise<void>((resolve) => setTimeout(resolve, 3000).unref());
-  Promise.race([liveEnded.catch(() => undefined).then(() => libraryStartup.close()), closeTimeout])
-    .catch((err) => console.error("Closing the library failed:", err))
-    .finally(() => app.exit(Number(process.exitCode ?? 0)));
-});
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") app.quit();
+  });
+
+  // Quitting waits for the database to close (its last writes checkpointed), then exits (with process.exitCode,
+  // which the test harnesses set to report their checks).
+  let quitting = false;
+  app.on("before-quit", (e) => {
+    e.preventDefault();
+    if (quitting) return;
+    quitting = true;
+    closeFloating();
+    const liveEnded = stopLive();
+    stopModel();
+    sidecar.stopSidecar();
+    // The live session ends (its last sentences saved) before the database closes. Neither may keep
+    // the app from quitting.
+    const closeTimeout = new Promise<void>((resolve) => setTimeout(resolve, 3000).unref());
+    Promise.race([liveEnded.catch(() => undefined).then(() => libraryStartup.close()), closeTimeout])
+      .catch((err) => console.error("Closing the library failed:", err))
+      .finally(() => app.exit(Number(process.exitCode ?? 0)));
+  });
+}

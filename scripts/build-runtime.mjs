@@ -9,6 +9,7 @@
 //   runtime/models/stanza/  word-analysis models for the core languages
 //   runtime/dictionaries/   the dictionaries built so far
 //   runtime/ffmpeg/         ffmpeg (radio, TV, card clips)
+//   runtime/THIRD-PARTY-PACKAGES.md, and licence notices next to ffmpeg, the speech models and the dictionaries
 //
 // Each step is skipped when its output is already there; --force rebuilds everything. The weights are copied
 // from this computer's caches when they are there, and downloaded otherwise.
@@ -23,6 +24,13 @@ const PYTHON_VERSION = "3.12";
 const TRANSLATOR = "mlx-community/Hy-MT2-1.8B-8bit";
 const SPEECH_MODELS = ["magpie", "nemotron-3.5"]; // magpie pulls its codec
 const RUNNER_ARCHIVE = "nemo-speech-0.3.0-macos-aarch64-metal.tar.gz";
+// The speech models as plain files the runner is pointed at by path: [NVIDIA's repository, which file, its name here].
+const SPEECH_FILES = [
+  ["magpie_tts_multilingual_357m", (n) => n.endsWith(".gguf"), "tts.gguf"],
+  ["magpie_tts_multilingual_357m", (n) => n === "tokenizer", "tokenizer"],
+  ["nemo-nano-codec-22khz-1.89kbps-21.5fps", (n) => n.endsWith(".gguf"), "codec.gguf"],
+  ["nemotron-3.5-asr-streaming-0.6b", (n) => n.endsWith(".gguf"), "asr.gguf"],
+];
 
 if (process.platform !== "darwin" || process.arch !== "arm64") {
   console.error("This script builds the Mac runtime; the Windows one comes with the Windows plan.");
@@ -51,6 +59,133 @@ function step(name, done, build) {
   build();
   if (!done()) throw new Error(`${name}: finished, but its output is missing`);
   console.log(`✓ ${name}`);
+}
+
+// The notices the licences of what runtime/ carries ask to travel with it, written next to each part from the
+// texts kept in licences/ and from what is installed. Run on its own against a runtime/ already built with
+// --licences-only. licences/ holds texts copied unchanged from their publishers:
+//   ffmpeg/*          from https://ffmpeg.org/releases/ffmpeg-9.0.tar.xz
+//                     (sha256 7f607a00dd0d28a729d5a4811205812eef01cf6ef6155025febb6f36a9062d52)
+//   NVIDIA-Open-Model-License.pdf  NVIDIA's PDF of the agreement of October 24, 2025, linked from
+//                     https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license
+//   OpenMDW-1.1.txt   the text of https://openmdw.ai/license/1-1/
+// When the ffmpeg package changes version, replace ffmpeg/* with the licence files of that version's source.
+const NVIDIA_NOTICE = "Licensed by NVIDIA Corporation under the NVIDIA Open Model License";
+const FFMPEG_LICENCES_FROM = "9.0";
+const ISSUES_URL = "https://github.com/yak1234/readr/issues";
+function writeLicences() {
+  const licences = path.join(root, "licences");
+  const manifest = JSON.parse(fs.readFileSync(path.join(out, "MANIFEST.json"), "utf8"));
+  const copyInto = (dir, names, from = licences) => {
+    fs.mkdirSync(dir, { recursive: true });
+    for (const name of names) fs.copyFileSync(path.join(from, name), path.join(dir, path.basename(name)));
+  };
+
+  // ffmpeg: its own licence files (from the source release of the same version) and where that source is.
+  const ffmpegDir = path.join(out, "ffmpeg");
+  const version = read(path.join(ffmpegDir, "ffmpeg"), ["-hide_banner", "-version"]);
+  const release = version.match(/^ffmpeg version (\S+)/)?.[1];
+  const configuration = version.match(/^configuration: (.*)$/m)?.[1];
+  const [packageLine, binaryName] = fs.readFileSync(path.join(ffmpegDir, "VERSION"), "utf8").split("\n");
+  if (!release || !configuration) throw new Error("ffmpeg -version did not say its version and configuration");
+  if (release !== FFMPEG_LICENCES_FROM) throw new Error(`licences/ffmpeg is from FFmpeg ${FFMPEG_LICENCES_FROM}, but runtime/ffmpeg is ${release}: copy that release's licence files there.`);
+  const ffmpegLicences = ["COPYING.GPLv2", "COPYING.GPLv3", "COPYING.LGPLv2.1", "COPYING.LGPLv3", "LICENSE.md"];
+  copyInto(path.join(ffmpegDir, "licences"), ffmpegLicences.map((n) => path.join("ffmpeg", n)));
+  fs.writeFileSync(path.join(ffmpegDir, "SOURCE.md"), `# ffmpeg in Readr: licence and source
+
+\`ffmpeg\` in this folder is FFmpeg ${release}, the build \`${binaryName}\` that the Python package ${packageLine} carries
+(https://github.com/imageio/imageio-ffmpeg; that package takes its macOS arm64 build from https://www.osxexperts.net).
+Readr runs it as a separate program and has not changed it.
+
+It was configured with \`--enable-gpl\`, so the whole program is under the GNU General Public License, version 2 or
+(at your option) any later version. The licence texts are in \`licences/\`: \`LICENSE.md\` (FFmpeg's own summary),
+\`COPYING.GPLv2\`, \`COPYING.GPLv3\`, \`COPYING.LGPLv2.1\` and \`COPYING.LGPLv3\`, copied from FFmpeg's ${release} source release.
+
+Its configuration, as the program reports it (\`ffmpeg -version\`):
+
+    ${configuration}
+
+## Source
+
+- FFmpeg ${release}: https://ffmpeg.org/releases/ffmpeg-${release}.tar.xz (signature: the same address with \`.asc\`)
+- The libraries it was built with are each named in the configuration above (\`--enable-lib…\`); their sources are
+  at their own projects, linked from https://ffmpeg.org/general.html.
+
+- The build itself is made by imageio-ffmpeg's upstream (see above); questions about this copy in Readr:
+  ${ISSUES_URL}.
+`);
+
+  // The speech models: NVIDIA's licences, the notice they ask for, and which file is under which.
+  const speechDir = path.join(out, "models", "speech");
+  copyInto(speechDir, ["NVIDIA-Open-Model-License.pdf", "OpenMDW-1.1.txt"]);
+  const index = JSON.parse(fs.readFileSync(path.join(out, "speech", "share", "nemo-speech", "model-index.json"), "utf8")).models;
+  const modelOf = (repo) => index.find((m) => m.repo === `nvidia/${repo}`) ?? {};
+  const rows = SPEECH_FILES.map(([repo, , name]) => {
+    const m = modelOf(repo);
+    return `| \`${name}\` | nvidia/${repo}${m.revision ? ` (revision ${m.revision})` : ""} | ${m.license ?? "see the model's page"} | https://huggingface.co/nvidia/${repo} |`;
+  });
+  fs.writeFileSync(path.join(speechDir, "NOTICE.txt"), `${NVIDIA_NOTICE}
+
+The speech models in this folder are NVIDIA's, converted for NeMo-Speech.cpp, and are not changed by Readr:
+
+| File | Model | Licence | Model page |
+|---|---|---|---|
+${rows.join("\n")}
+
+NVIDIA Open Model License Agreement: NVIDIA-Open-Model-License.pdf in this folder (the version of October 24, 2025,
+as published at https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license).
+OpenMDW License Agreement, version 1.1: OpenMDW-1.1.txt in this folder (from https://openmdw.ai/license/1-1/).
+`);
+
+  // The dictionaries: built from Wiktionary through kaikki.org, so under Wiktionary's licence.
+  const dictionaryDir = path.join(out, "dictionaries");
+  fs.writeFileSync(path.join(dictionaryDir, "ATTRIBUTION.md"), `# Dictionaries in Readr: attribution
+
+${manifest.dictionaries.map((n) => `\`${n}\``).join(", ")} are built from Wiktionary (https://www.wiktionary.org), by
+Wiktionary's contributors, as extracted by Wiktextract and published at https://kaikki.org. Readr has changed them:
+it converts kaikki.org's files to SQLite, keeping the parts it shows.
+
+Wiktionary's text is under the Creative Commons Attribution-ShareAlike 4.0 International licence
+(CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/), and these dictionaries are under the same licence.
+`);
+
+  // Every package in the bundled Python, with the licence its own metadata states.
+  const site = path.join(out, "python", "lib", `python${PYTHON_VERSION}`, "site-packages");
+  const norm = (name) => name.toLowerCase().replace(/[-_.]+/g, "-");
+  const installed = new Map();
+  for (const dir of fs.readdirSync(site).filter((n) => n.endsWith(".dist-info"))) {
+    const meta = fs.readFileSync(path.join(site, dir, "METADATA"), "utf8").split(/\r?\n\r?\n/)[0];
+    const field = (key) => meta.match(new RegExp(`^${key}: (.*)$`, "m"))?.[1].trim();
+    const classifiers = [...meta.matchAll(/^Classifier: License :: (?:OSI Approved :: )?(.*)$/gm)].map((m) => m[1].trim());
+    const plain = field("License");
+    const licence = field("License-Expression") || (plain && plain.length <= 60 && !/\n/.test(plain) ? plain : "") || classifiers.join("; ") || "not stated";
+    const files = has(path.join(site, dir, "licenses")) ? fs.readdirSync(path.join(site, dir, "licenses"), { recursive: true }).filter((n) => fs.statSync(path.join(site, dir, "licenses", n)).isFile()) : [];
+    installed.set(norm(field("Name")), { licence, files: files.map((n) => `${dir}/licenses/${n}`) });
+  }
+  const packageRows = Object.entries(manifest.packages).sort(([a], [b]) => a.localeCompare(b)).map(([name, ver]) => {
+    const p = installed.get(norm(name));
+    if (!p) throw new Error(`${name} is in MANIFEST.json but not installed in runtime/python`);
+    return `| ${name} | ${ver} | ${p.licence.replaceAll("|", "\\|")} | ${p.files.map((f) => `\`${f}\``).join(", ")} |`;
+  });
+  fs.writeFileSync(path.join(out, "THIRD-PARTY-PACKAGES.md"), `# Python packages in Readr
+
+Readr carries Python ${manifest.python} with these packages, each under its own licence (as its own metadata states it).
+Licence files are in the app at \`Contents/Resources/runtime/python/lib/python${PYTHON_VERSION}/site-packages/\`, at the paths given.
+
+| Package | Version | Licence | Licence files |
+|---|---|---|---|
+${packageRows.join("\n")}
+`);
+  console.log(`✓ licence notices (${packageRows.length} packages)`);
+}
+
+if (process.argv.includes("--licences-only")) {
+  if (!has(path.join(out, "MANIFEST.json"))) {
+    console.error("runtime/ is missing — run `npm run runtime` first");
+    process.exit(1);
+  }
+  writeLicences();
+  process.exit(0);
 }
 
 if (force) fs.rmSync(out, { recursive: true, force: true });
@@ -107,12 +242,6 @@ step("Translator weights", () => has(path.join(translator, "config.json")), () =
 // The speech models as plain files the runner is pointed at by path (it locks and writes to a cache it is
 // given by name, which a signed app can't hold): tts.gguf, codec.gguf, tokenizer/, asr.gguf.
 const speech = path.join(out, "models", "speech");
-const SPEECH_FILES = [
-  ["magpie_tts_multilingual_357m", (n) => n.endsWith(".gguf"), "tts.gguf"],
-  ["magpie_tts_multilingual_357m", (n) => n === "tokenizer", "tokenizer"],
-  ["nemo-nano-codec-22khz-1.89kbps-21.5fps", (n) => n.endsWith(".gguf"), "codec.gguf"],
-  ["nemotron-3.5-asr-streaming-0.6b", (n) => n.endsWith(".gguf"), "asr.gguf"],
-];
 step("Speech models", () => SPEECH_FILES.every(([, , name]) => has(path.join(speech, name))), () => {
   fs.rmSync(speech, { recursive: true, force: true });
   fs.mkdirSync(speech, { recursive: true });
@@ -223,4 +352,5 @@ const manifest = {
   packages,
 };
 fs.writeFileSync(path.join(out, "MANIFEST.json"), JSON.stringify(manifest, null, 2) + "\n");
+writeLicences();
 console.log(`✓ runtime/ is ready (${(bytes(out) / 1e9).toFixed(1)} GB)`);

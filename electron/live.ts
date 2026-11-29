@@ -9,7 +9,7 @@
 
 import { BrowserWindow, ipcMain } from "electron";
 import type { Kysely } from "kysely";
-import { LiveSegments, cleanFinal, finalToCues, type Final } from "../shared/live-transcript";
+import { LiveSegments, cleanFinal, finalToCues, recogniserMessage, type RecogniserMessage } from "../shared/live-transcript";
 import { runnerWs } from "./sidecar";
 import { asrLocaleFor, ffmpegStreamAllowed } from "../shared/live";
 import type { LiveEvent } from "../shared/types";
@@ -34,6 +34,8 @@ class LiveSession {
   private partial = "";
   private chunks = 0;
   private sentences = 0;
+  /** Whether a frame that wasn't a message has been logged yet. */
+  private garbled = false;
   /** Events go to the window in order, a final once its sentences are saved. */
   private sending: Promise<void> = Promise.resolve();
 
@@ -69,7 +71,14 @@ class LiveSession {
     };
     // Once closed, nothing more is heard: a late final would be saved after the session ended.
     ws.onmessage = (e) => {
-      if (!this.closed) this.onMessage(JSON.parse(String(e.data)));
+      if (this.closed) return;
+      const m = recogniserMessage(e.data);
+      if (m) this.onMessage(m);
+      else if (!this.garbled) {
+        // A frame that isn't a message is skipped (said once per session, not once per frame).
+        this.garbled = true;
+        log("ignoring a recogniser frame that isn't a JSON message");
+      }
     };
     ws.onerror = () => undefined;
     ws.onclose = () => {
@@ -93,7 +102,7 @@ class LiveSession {
     this.ws.send(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength) as ArrayBuffer);
   }
 
-  private onMessage(m: { type: string; delta?: string; transcript?: string; words?: Final["words"]; message?: string }) {
+  private onMessage(m: RecogniserMessage) {
     if (m.type === "session.updated") {
       this.send({ type: "partial", text: "" });
     } else if (m.type === "conversation.item.input_audio_transcription.delta" && m.delta) {

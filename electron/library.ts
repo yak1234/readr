@@ -130,6 +130,20 @@ async function readArticle(db: Db, id: string): Promise<Article | null> {
   return article;
 }
 
+/** A fresh copy of a saved article, with what the reader made of the saved one: how far they read,
+ * its translations, its flags and when it was first saved. Translations of the fresh copy win. */
+function keepReaderState(fresh: Article, saved: Article): Article {
+  const next: Article = { ...fresh, progress: saved.progress, savedAt: saved.savedAt, translations: { ...saved.translations, ...fresh.translations } };
+  if (saved.favorite !== undefined) next.favorite = saved.favorite;
+  if (saved.archived !== undefined) next.archived = saved.archived;
+  if (saved.translationsTo || fresh.translationsTo) {
+    const to = { ...saved.translationsTo };
+    for (const [tgt, map] of Object.entries(fresh.translationsTo ?? {})) to[tgt] = { ...to[tgt], ...map };
+    next.translationsTo = to;
+  }
+  return next;
+}
+
 /** Articles saved by older versions as "video" are kept but never shown. */
 const visible = (a: Article | null) => (a && a.kind !== "video" ? a : null);
 
@@ -149,12 +163,32 @@ export function createLibrary(db: Kysely<DB>) {
       return rows.map((r) => JSON.parse(r.summary_json ?? "null") as ArticleSummary).filter(Boolean);
     },
 
+    /** By its id, or by the id of an address that redirected to it. */
     async getArticle(id: string): Promise<Article | null> {
-      return visible(await readArticle(db, id));
+      const article = await readArticle(db, id);
+      if (article) return visible(article);
+      const alias = await db.selectFrom("article_aliases").select("article_id").where("id", "=", id).executeTakeFirst();
+      return alias ? visible(await readArticle(db, alias.article_id)) : null;
     },
 
-    saveArticle(article: Article): Promise<void> {
-      return withTx(db, (trx) => writeArticle(trx, article));
+    /**
+     * Saves an article as just read. One already in the library keeps what the reader made of it
+     * (see `keepReaderState`); `requestedId`, the id of the address asked for, finds it again when
+     * that address redirected. Returns the article as saved.
+     */
+    saveArticle(article: Article, opts: { requestedId?: string } = {}): Promise<Article> {
+      return withTx(db, async (trx) => {
+        const existing = await readArticle(trx, article.id);
+        const saved = existing ? keepReaderState(article, existing) : article;
+        await writeArticle(trx, saved);
+        if (opts.requestedId && opts.requestedId !== article.id)
+          await trx
+            .insertInto("article_aliases")
+            .values({ id: opts.requestedId, article_id: article.id })
+            .onConflict((oc) => oc.column("id").doUpdateSet({ article_id: article.id }))
+            .execute();
+        return saved;
+      });
     },
 
     /** Merges `patch` like the JSON store did: translation maps are merged per target, not replaced. */

@@ -23,6 +23,8 @@ const api: ReadrApi = {
   libraryState: call("library:state"),
   retryUpgrade: call("library:retryUpgrade"),
   showLibraryFolder: call("library:showFolder"),
+  availableUpdate: call("update:available"),
+  openUpdatePage: call("update:open"),
   library: call("library"),
   getArticle: call("getArticle"),
   updateArticle: call("updateArticle"),

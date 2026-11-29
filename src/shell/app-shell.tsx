@@ -29,6 +29,7 @@ import { ScrollMemory } from "./scroll-memory";
 import { useReadrSettings } from "./settings-provider";
 import { SidePanel } from "./side-panel";
 import { TitleBar, VIEW_MODES } from "./title-bar";
+import { UpdateBanner } from "./update-banner";
 
 const RADIO_BAR_H = 53;
 const RIGHT_W = 210;
@@ -81,6 +82,7 @@ export function AppShell() {
       <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
         {showLeft && <Sidebar />}
         <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, overflow: "hidden" }}>
+          <UpdateBanner />
           {loadFailed && <div data-load-failed style={{ padding: "6px 16px", fontSize: 11, color: c.muted, background: c.panel, borderBottom: `1px solid ${c.border}` }}>{t("app.loadFailed")}</div>}
           <main ref={mainRef} style={{ flex: 1, overflowY: "auto", background: tokens.bg, paddingBottom: reader.listening ? 70 : 0, transition: "background 0.3s ease" }}>
             <ScrollMemory main={mainRef}>

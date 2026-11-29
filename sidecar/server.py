@@ -40,6 +40,7 @@ import runtime
 
 HERE = Path(__file__).resolve().parent
 MAX_CONTEXT = 3
+READY_WAIT = 5.0  # seconds a translation waits for the translator to finish loading
 
 log = logging.getLogger("readr")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -82,8 +83,10 @@ class Engines:
         self.ready.set()
 
     def translate(self, items: list[tuple[str, list[str]]], src: str, tgt: str) -> list[str]:
-        if not self.ready.wait(timeout=600):
-            raise HTTPException(503, "Models are still loading.")
+        # A request held until the model loads would hold one of the server's threads, and enough of them
+        # leave none for /health: answer "not yet" soon instead, and the app asks again once it is ready.
+        if not self.ready.wait(timeout=READY_WAIT):
+            raise HTTPException(503, "The translator is still loading.")
         if self.translator is None:
             raise HTTPException(503, "No translation engine could be loaded: " + "; ".join(self.errors))
         return self.translator.translate(items, src, tgt)  # HyMt serializes its own calls
@@ -192,6 +195,7 @@ app = FastAPI(title="Readr sidecar")
 app.include_router(radio.router)
 _cache: "OrderedDict[tuple[str, str, str], str]" = OrderedDict()
 _CACHE_MAX = 20_000
+_cache_lock = threading.Lock()
 
 
 class TranslateIn(BaseModel):
@@ -248,20 +252,31 @@ def translate_uncached(sentences: list[str], src: str, tgt: str, context: Option
 def translate_cached(
     sentences: list[str], src: str = "fr", tgt: str = "en", context: Optional[list[list[str]]] = None
 ) -> list[str]:
-    """Translate, caching by (sentence, src, tgt); context only informs a miss."""
+    """Translate, caching by (sentence, src, tgt), least recently used out first; context only informs a miss.
+    The answer is built from this request's own results, so a full cache never blanks one of them."""
     if src == tgt:  # nothing to translate: don't hold the model's lock for it
         return list(sentences)
+    found: dict[str, str] = {}
     todo: dict[str, list[str]] = {}
-    for i, s in enumerate(sentences):
-        if s.strip() and (s, src, tgt) not in _cache and s not in todo:
-            ctx = context[i] if context and i < len(context) else []
-            todo[s] = list(ctx[-MAX_CONTEXT:])
+    with _cache_lock:  # requests run on several threads
+        for i, s in enumerate(sentences):
+            if not s.strip() or s in found or s in todo:
+                continue
+            key = (s, src, tgt)
+            if key in _cache:
+                _cache.move_to_end(key)
+                found[s] = _cache[key]
+            else:
+                ctx = context[i] if context and i < len(context) else []
+                todo[s] = list(ctx[-MAX_CONTEXT:])
     if todo:
-        for s, t in zip(todo, engines.translate(list(todo.items()), src, tgt)):
-            _cache[(s, src, tgt)] = t
-            if len(_cache) > _CACHE_MAX:
+        done = engines.translate(list(todo.items()), src, tgt)
+        with _cache_lock:
+            for s, t in zip(todo, done):
+                found[s] = _cache[(s, src, tgt)] = t
+            while len(_cache) > _CACHE_MAX:
                 _cache.popitem(last=False)
-    return [_cache.get((s, src, tgt), "") for s in sentences]
+    return [found.get(s, "") for s in sentences]
 
 
 @app.post("/translate")
@@ -277,11 +292,13 @@ _PUNCT = "'’.,;:!?\"«»()[]¿¡،؛؟"
 
 
 def find_token(tokens: list[dict], word: str, offset: Optional[int]) -> Optional[dict]:
-    """The sentence token the user clicked: the one at `offset`, else the first whose text is `word`."""
+    """The sentence token the user clicked: the one at `offset`, else the first whose text is `word`.
+    A punctuation token at the offset is never the word (its stripped text, "", is in every word)."""
     plain = word.strip(_PUNCT)
     if offset is not None:
         at = next((t for t in tokens if t["start"] <= offset < t["end"]), None)
-        if at is not None and (plain in at["text"] or at["text"].strip(_PUNCT) in word):
+        core = at["text"].strip(_PUNCT) if at is not None else ""
+        if core and (plain in at["text"] or core in word):
             return at
     return next((t for t in tokens if t["text"] == word or t["text"].strip(_PUNCT) == plain), None)
 
@@ -404,7 +421,7 @@ def lookup(body: LookupIn) -> dict:
     if not word:
         raise HTTPException(400, "Empty word.")
     lang, tgt = body.lang, body.tgt
-    engines.ready.wait(timeout=120)
+    # No wait for the translator: the dictionary and the analysis answer while it loads (mt() is then "").
     analysis_status = analysis.ensure_analysis(lang)
     part, parts = analyse(word, body.sentence, lang, body.offset) if analysis_status == "ready" else (None, [])
     if analysis_status == "ready" and analysis_broken(lang):

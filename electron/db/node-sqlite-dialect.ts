@@ -1,6 +1,8 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import {
+  SqliteAdapter,
   SqliteDialect,
+  type DialectAdapter,
   type SqliteDatabase,
   type SqliteStatement,
 } from "kysely";
@@ -30,6 +32,24 @@ class NodeSqliteDatabase implements SqliteDatabase {
   }
 }
 
+/**
+ * SQLite's schema changes are transactional, but Kysely's adapter says they aren't, so its Migrator
+ * would run migrations bare: one stopped halfway (Readr quit, a crash, an error) would leave part of
+ * its tables behind and fail on every later launch. Saying they are makes the Migrator run the pending
+ * migrations, and its record of them, in one transaction: they all apply, or none does.
+ */
+class TransactionalDdlSqliteAdapter extends SqliteAdapter {
+  override get supportsTransactionalDdl(): boolean {
+    return true;
+  }
+}
+
+class NodeSqliteDialect extends SqliteDialect {
+  override createAdapter(): DialectAdapter {
+    return new TransactionalDdlSqliteAdapter();
+  }
+}
+
 export function nodeSqliteDialect(db: DatabaseSync): SqliteDialect {
-  return new SqliteDialect({ database: new NodeSqliteDatabase(db) });
+  return new NodeSqliteDialect({ database: new NodeSqliteDatabase(db) });
 }

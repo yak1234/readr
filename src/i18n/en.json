@@ -2,6 +2,9 @@
   "app": {
     "name": "Readr",
     "loadFailed": "Some of your sources, stations or saved articles couldn't be loaded.",
+    "updateAvailable": "Readr {{version}} is available.",
+    "updateDownload": "Download",
+    "updateLater": "Later",
     "darkMode": "Dark mode",
     "readingSettings": "Reading settings",
     "exitFocus": "Exit focus (f)",

@@ -9,7 +9,8 @@ export type { DB } from "./schema";
 
 /**
  * Opens (creating if needed) the library database, applies pragmas and runs
- * all pending migrations. Only the main process may call this (single writer).
+ * all pending migrations, together in one transaction (see node-sqlite-dialect.ts).
+ * Only the main process may call this (single writer).
  */
 export async function openDb(file: string): Promise<Kysely<DB>> {
   const raw = new DatabaseSync(file);

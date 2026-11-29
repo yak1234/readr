@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BookMarked, Check, Volume2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import en from "../i18n/en.json";
 import { languageScope } from "../lib/language-scope";
 import type { LookupResult } from "../../shared/types";
 import { api } from "../lib/api";
+import { lookupAllowsSave } from "../lib/save-guard";
 import { speakOnce } from "../lib/speech";
 import type { ChromeTokens } from "../lib/theme";
 import { NOTICES } from "../lib/selection-actions";
@@ -45,6 +46,8 @@ export function DictionaryPopup({ c, word, sentence, sentenceTranslation, rect, 
   const [state, setState] = useState<"loading" | "ready" | "offline">("loading");
   const [saved, setSaved] = useState<"unsaved" | "yes" | "failed">("unsaved");
   const [noAudio, setNoAudio] = useState(false);
+  // A second click while onSave is still pending must not save the sentence again (a ref: state lags a fast double-click).
+  const saving = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -66,6 +69,7 @@ export function DictionaryPopup({ c, word, sentence, sentenceTranslation, rect, 
 
   const firstGloss = result?.senses[0]?.glosses[0] || result?.gloss_target || result?.mtGloss || "";
   const lemma = result?.lemma || word;
+  const canSave = lookupAllowsSave(state);
 
   return (
     <PopupFrame c={c} rect={rect} onClose={onClose}>
@@ -96,12 +100,18 @@ export function DictionaryPopup({ c, word, sentence, sentenceTranslation, rect, 
               </IconButton>
               <IconButton
                 c={c}
-                title={t(saved === "yes" ? "dictionary.added" : "dictionary.add")}
+                title={canSave || saved === "yes" ? t(saved === "yes" ? "dictionary.added" : "dictionary.add") : NOTICES.dictionaryNotReady}
+                disabled={!canSave}
                 onClick={async () => {
-                  if (saved === "yes") return;
-                  const added = await onSave({ word, lemma, gloss: firstGloss }).catch(() => null);
-                  setSaved(added ? "yes" : "failed");
-                  setNoAudio(added?.clip === "unavailable");
+                  if (saved === "yes" || !canSave || saving.current) return;
+                  saving.current = true;
+                  try {
+                    const added = await onSave({ word, lemma, gloss: firstGloss }).catch(() => null);
+                    setSaved(added ? "yes" : "failed");
+                    setNoAudio(added?.clip === "unavailable");
+                  } finally {
+                    saving.current = false;
+                  }
                 }}
               >
                 {saved === "yes" ? <Check size={14} /> : <BookMarked size={14} />}

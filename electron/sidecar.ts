@@ -264,7 +264,8 @@ export async function lookup(word: string, sentence: string, lang: string, tgt: 
     const res = await fetch(`${base()}/lookup`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ word, sentence, lang, tgt, offset }),
+      // The sidecar counts offsets in code points, as Python does.
+      body: JSON.stringify({ word, sentence, lang, tgt, offset: offset === undefined ? undefined : toCodePoints(sentence, offset) }),
       signal: AbortSignal.timeout(20_000),
     });
     if (!res.ok) return null;

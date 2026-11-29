@@ -1,7 +1,7 @@
 {
   "name": "readr",
   "productName": "Readr",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Read, listen and watch in the language you're learning, with translation, a dictionary and flashcards.",
   "private": true,
   "main": "dist-electron/electron/main.js",
@@ -25,6 +25,7 @@
     "kysely": "^0.29.8",
     "p-queue": "^10.0.0",
     "p-wait-for": "^7.0.0",
+    "semver": "7.8.6",
     "tldts": "^7.4.19",
     "ts-fsrs": "^6.0.0"
   },
@@ -38,6 +39,7 @@
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/semver": "7.8.0",
     "@vitejs/plugin-react": "^6.2.1",
     "concurrently": "^10.0.7",
     "cross-env": "^10.1.0",
@@ -85,8 +87,17 @@
         "to": "runtime",
         "filter": [
           "**/*",
-          "!MANIFEST.json"
+          "!MANIFEST.json",
+          "!THIRD-PARTY-PACKAGES.md"
         ]
+      },
+      {
+        "from": "THIRD-PARTY.md",
+        "to": "THIRD-PARTY.md"
+      },
+      {
+        "from": "runtime/THIRD-PARTY-PACKAGES.md",
+        "to": "THIRD-PARTY-PACKAGES.md"
       }
     ],
     "mac": {

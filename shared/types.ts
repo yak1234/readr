@@ -230,6 +230,10 @@ export interface ReadrApi {
   retryUpgrade(): Promise<StartupState>;
   /** Open the folder holding the old library files. */
   showLibraryFolder(): Promise<void>;
+  /** A newer version of Readr, if one has been released. */
+  availableUpdate(): Promise<AvailableUpdate | null>;
+  /** Open the newer version's download page in the browser. */
+  openUpdatePage(): Promise<void>;
   library(): Promise<ArticleSummary[]>;
   getArticle(id: string): Promise<Article | null>;
   updateArticle(id: string, patch: Partial<Article>): Promise<void>;
@@ -438,6 +442,12 @@ export interface Channel {
 /** A channel the user saved, filed under a language. */
 export interface SavedChannel extends Channel {
   lang: string;
+}
+
+/** A newer Readr than the one running, and the page to get it from. */
+export interface AvailableUpdate {
+  version: string;
+  url: string;
 }
 
 export interface TvQuery {

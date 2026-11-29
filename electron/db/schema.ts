@@ -21,6 +21,12 @@ export interface ArticlesTable {
   listed: Generated<number>;
 }
 
+/** Another id an article is found by (migration 0008): the address asked for, when it redirected. */
+export interface ArticleAliasesTable {
+  id: string;
+  article_id: string;
+}
+
 export interface TranslationsTable {
   article_id: string;
   target_lang: string;
@@ -100,6 +106,7 @@ export interface ActivityTable {
 export interface DB {
   meta: MetaTable;
   articles: ArticlesTable;
+  article_aliases: ArticleAliasesTable;
   translations: TranslationsTable;
   cards: CardsTable;
   card_examples: CardExamplesTable;

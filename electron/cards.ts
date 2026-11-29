@@ -363,6 +363,8 @@ export async function liveExampleSentences(db: Db): Promise<string[]> {
 // ---------------------------------------------------------------- managing
 
 const likePattern = (s: string) => `%${s.replace(/[\\%_]/g, "\\$&")}%`;
+/** `column` contains `text`, a `%` or `_` in it matching only itself. */
+const contains = (column: ReturnType<typeof sql>, text: string) => sql<boolean>`${column} like ${likePattern(text)} escape '\\'`;
 
 /** A language's cards, A to Z; `query` keeps those whose form or translation contains it. */
 export async function listCards(db: Db, lang: string, query?: string): Promise<Card[]> {
@@ -371,8 +373,8 @@ export async function listCards(db: Db, lang: string, query?: string): Promise<C
   if (text)
     q = q.where((eb) =>
       eb.or([
-        eb(sql`form_key`, "like", likePattern(normKey(text))).$castTo<boolean>(),
-        eb(sql`lower(translation)`, "like", likePattern(text.toLowerCase())).$castTo<boolean>(),
+        contains(sql`form_key`, normKey(text)),
+        contains(sql`lower(translation)`, text.toLowerCase()),
       ]),
     );
   return (await q.execute()).map(cardOf);

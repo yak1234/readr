@@ -1,7 +1,8 @@
 # Third-party software and models in Readr
 
 Readr's installer carries the programs and models below so that it works without anything else installed.
-Each stays under its own licence. Versions are those of the build described by `runtime/MANIFEST.json`.
+Each stays under its own licence. This file is in the app at `Readr.app/Contents/Resources/THIRD-PARTY.md`; the
+licence texts and notices it names are in the app too, at the paths given (all under `Readr.app/Contents/Resources/`).
 
 ## Programs and libraries
 
@@ -12,16 +13,19 @@ Each stays under its own licence. Versions are those of the build described by `
 | PyTorch | 2.15.0 | BSD-3-Clause | https://github.com/pytorch/pytorch |
 | MLX, mlx-lm | 0.32.4, 0.32.2 | MIT | https://github.com/ml-explore/mlx |
 | Stanza | 1.15.0 | Apache-2.0 (code) | https://github.com/stanfordnlp/stanza |
+| udapi (comes with Stanza, which requires udtools) | 0.5.2 | GPL-3.0-or-later | https://github.com/udapi/udapi-python |
+| udtools (comes with Stanza, which requires it) | 0.2.9 | GPL-2.0-or-later | https://github.com/UniversalDependencies/tools |
 | FastAPI, Uvicorn, httpx | 0.162.2, 0.54.0, 0.28.1 | MIT, BSD-3-Clause, BSD-3-Clause | https://github.com/fastapi/fastapi |
 | huggingface_hub, transformers | 2.4.0, 5.22.2 | Apache-2.0 | https://github.com/huggingface |
 | pyradios (Radio Browser directory) | 2.1.1 | MIT | https://github.com/andreztz/pyradios |
 | num2words | 0.5.14 | LGPL-2.1 | https://github.com/savoirfairelinux/num2words |
 | yt-dlp | 2026.10.26 | Unlicense | https://github.com/yt-dlp/yt-dlp |
-| FFmpeg (the build in the imageio-ffmpeg package) | 9.0 (imageio-ffmpeg 0.8.1) | GPL (built with `--enable-gpl`, no non-free parts). Readr runs it as a separate program. Source: https://ffmpeg.org/download.html; the package: https://github.com/imageio/imageio-ffmpeg | https://ffmpeg.org |
-| NeMo-Speech.cpp | 0.3.0 | see the licence file in the app at Resources/runtime/speech/share | https://github.com/NVIDIA |
+| FFmpeg (the build in the imageio-ffmpeg package) | 9.0 (imageio-ffmpeg 0.8.1) | GPL-2.0-or-later (built with `--enable-gpl`, no non-free parts). Readr runs it as a separate program. Licence texts: `runtime/ffmpeg/licences/`; where its source is: `runtime/ffmpeg/SOURCE.md`. The package: https://github.com/imageio/imageio-ffmpeg | https://ffmpeg.org/releases/ffmpeg-9.0.tar.xz |
+| NeMo-Speech.cpp | 0.3.0 | Apache-2.0: `runtime/speech/share/licenses/nemo-speech/LICENSE`, with its own notices in `THIRD_PARTY_NOTICES.md` next to it | https://github.com/NVIDIA |
 
-The bundled Python also carries the packages those libraries depend on (the full list, with versions, is in
-`runtime/MANIFEST.json`), and the app carries its npm dependencies:
+The bundled Python also carries the packages those libraries depend on. Every package in it, with its version and
+licence, is listed in `THIRD-PARTY-PACKAGES.md` next to this file; each package's own licence file is under
+`runtime/python/lib/python3.12/site-packages/`. The app also carries its npm dependencies:
 
 - @mozilla/readability (Apache-2.0)
 - electron-context-menu (MIT)
@@ -42,7 +46,11 @@ The bundled Python also carries the packages those libraries depend on (the full
 | Nemotron 3.5 ASR streaming 0.6B | nvidia/nemotron-3.5-asr-streaming-0.6b | OpenMDW 1.1: https://openmdw.ai/license/1-1/ |
 | Stanza models: ar, en, es, fr, ru, zh-hans | stanfordnlp/stanza-<language> | Each model carries the licence of the treebank it was trained on (Universal Dependencies); these differ by language and some are for non-commercial use only. See https://stanfordnlp.github.io/stanza/available_models.html |
 
+The three speech models are in `runtime/models/speech/`, with NVIDIA's notice ("Licensed by NVIDIA Corporation under
+the NVIDIA Open Model License") and which file is under which licence in `NOTICE.txt`, the NVIDIA Open Model License
+Agreement in `NVIDIA-Open-Model-License.pdf` and the OpenMDW licence in `OpenMDW-1.1.txt`, all in that folder.
+
 ## Data
 
-- Dictionaries (Arabic, Chinese, French, Russian, Spanish, each into English): built from Wiktionary, whose text is under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). The dictionaries are under the same licence.
+- Dictionaries (Arabic, Chinese, French, Russian, Spanish, each into English): built from Wiktionary, by Wiktionary's contributors, as extracted by Wiktextract and published at https://kaikki.org. Wiktionary's text is under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), and the dictionaries are under the same licence. The attribution is in the app next to them, in `runtime/dictionaries/ATTRIBUTION.md`.
 - Radio stations: the community directory at https://www.radio-browser.info (public domain data), looked up live.

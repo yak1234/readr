@@ -6,6 +6,7 @@ import * as m0004 from "./0004-fsrs7-cards";
 import * as m0005 from "./0005-live-history-indexes";
 import * as m0006 from "./0006-live-session-target";
 import * as m0007 from "./0007-remove-browser-check-pages";
+import * as m0008 from "./0008-article-aliases";
 
 /**
  * Static provider: migrations are imported, not discovered on disk, so they
@@ -22,6 +23,7 @@ export const migrationProvider: MigrationProvider = {
       "0005-live-history-indexes": m0005,
       "0006-live-session-target": m0006,
       "0007-remove-browser-check-pages": m0007,
+      "0008-article-aliases": m0008,
     };
   },
 };

@@ -67,6 +67,25 @@ export interface Final {
   words: FinalWord[];
 }
 
+/** A message from the speech recogniser (only the fields Readr reads). */
+export interface RecogniserMessage {
+  type: string;
+  delta?: string;
+  transcript?: string;
+  words?: FinalWord[];
+  message?: string;
+}
+
+/** The recogniser's message in a WebSocket frame; null when the frame isn't a JSON object with a type. */
+export function recogniserMessage(data: unknown): RecogniserMessage | null {
+  try {
+    const m: unknown = JSON.parse(String(data));
+    return m && typeof m === "object" && typeof (m as { type?: unknown }).type === "string" ? (m as RecogniserMessage) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Strips the recogniser's `<unk>` tokens; null when nothing worth translating is left
  * (empty, or at least half the words were unknown). */
 export function cleanFinal(f: Final): Final | null {

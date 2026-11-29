@@ -58,8 +58,8 @@ export async function getArticle(id: string): Promise<Article | null> {
   return lib().getArticle(id);
 }
 
-export async function saveArticle(article: Article): Promise<void> {
-  return lib().saveArticle(article);
+export async function saveArticle(article: Article, opts?: { requestedId?: string }): Promise<Article> {
+  return lib().saveArticle(article, opts);
 }
 
 export async function updateArticle(id: string, patch: Partial<Article>): Promise<void> {

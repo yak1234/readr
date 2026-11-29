@@ -61,9 +61,9 @@ export function PopupBody({ children }: { children: React.ReactNode }) {
   return <div style={{ padding: "14px 16px 16px", overflowY: "auto" }}>{children}</div>;
 }
 
-export function IconButton({ c, title, onClick, children }: { c: ChromeTokens; title: string; onClick: () => void; children: React.ReactNode }) {
+export function IconButton({ c, title, onClick, disabled, children }: { c: ChromeTokens; title: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
   return (
-    <button title={title} onClick={onClick} style={{ background: "none", border: "none", cursor: "pointer", padding: 4, color: c.muted, borderRadius: 4, display: "flex" }}>
+    <button title={title} onClick={onClick} disabled={disabled} style={{ background: "none", border: "none", cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.45 : 1, padding: 4, color: c.muted, borderRadius: 4, display: "flex" }}>
       {children}
     </button>
   );

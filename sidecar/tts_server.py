@@ -18,6 +18,7 @@ import io
 import json
 import logging
 import os
+import re
 import subprocess
 import threading
 import time
@@ -214,22 +215,27 @@ UNITS = {
     "ar": {"%": "بالمئة", "€": "يورو", "$": "دولار", "£": "جنيه"},
 }
 DECIMAL = {"fr": "virgule", "en": "point", "ar": "فاصلة"}
-_NUMBER = r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+"
+# A separator followed by exactly three digits groups thousands: spaces anywhere, "," in English and Arabic
+# (with Arabic's own "٬"), "." in French.
+GROUPING = {"en": ", \u00a0\u202f", "fr": ". \u00a0\u202f", "ar": ",\u066c \u00a0\u202f"}
+CURRENCIES = "$€£"  # also said after the number when written before it: "$5" is "five dollars"
+
+
+def _number_pattern(lang: str) -> str:
+    return rf"\d{{1,3}}(?:[{re.escape(GROUPING[lang])}]\d{{3}})+(?!\d)|\d+"
 
 
 def _spell(n: str, lang: str) -> str:
     from num2words import num2words
 
     try:
-        return num2words(int(n), lang=lang)
+        return num2words(int(n), lang=lang).replace(",", "")  # "one thousand, five hundred" would pause
     except (NotImplementedError, OverflowError, ValueError):
         return n
 
 
 def normalise(text: str, lang: str) -> str:
     """Spell out what the voice would otherwise read digit by digit or skip."""
-    import re
-
     if lang not in UNITS:
         return text
     for pattern, word in TITLES.get(lang, []):
@@ -237,15 +243,18 @@ def normalise(text: str, lang: str) -> str:
     units = UNITS[lang]
 
     def number(m: "re.Match[str]") -> str:
-        whole = re.sub(r"[ \u00a0\u202f]", "", m.group(1))
-        words = _spell(whole, lang)
-        if m.group(2):
-            words += f" {DECIMAL[lang]} " + _spell(m.group(2), lang)
-        unit = m.group(3)
+        currency, whole, decimals, unit = m.groups()
+        words = _spell(re.sub(r"\D", "", whole), lang)
+        if decimals:  # digit by digit, zeros too: 3,05 is "three point zero five"
+            words += f" {DECIMAL[lang]} " + " ".join(_spell(d, lang) for d in decimals)
+        unit = currency or unit
         return words + (f" {units[unit]}" if unit else "")
 
     unit_chars = "".join(re.escape(u) for u in units)
-    text = re.sub(rf"(?<![\w,.])({_NUMBER})(?:[,.](\d+))?\s?([{unit_chars}])?(?!\w)", number, text)
+    currency_chars = re.escape(CURRENCIES)
+    text = re.sub(
+        rf"(?<![\w,.])(?:([{currency_chars}])\s?)?({_number_pattern(lang)})(?:[,.](\d+))?\s?([{unit_chars}])?(?!\w)", number, text
+    )
     return re.sub(r"\s{2,}", " ", text).strip()
 
 

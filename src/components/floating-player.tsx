@@ -8,6 +8,7 @@ import { pickGloss, wordIsSaved } from "../../shared/floating";
 import { newCardFrom, type ExampleSource } from "../../shared/cards";
 import { previewParagraph } from "../../shared/live-transcript";
 import { api } from "../lib/api";
+import { lookupAllowsSave } from "../lib/save-guard";
 import { NOTICES, useSelectionActions } from "../lib/selection-actions";
 import { SelectionPopup } from "./selection-popup";
 import { Fresh } from "../lib/fresh";
@@ -243,7 +244,7 @@ function WordTip({ picked, lang, target, sentence, translation, source, c, saved
   const isSaved = saved || done === true;
 
   const save = async () => {
-    if (isSaved || saving) return;
+    if (isSaved || saving || !lookupAllowsSave(state)) return;
     setSaving(true);
     try {
       const added = await api
@@ -275,7 +276,7 @@ function WordTip({ picked, lang, target, sentence, translation, source, c, saved
           {done === "failed" ? <span data-fl-save-failed>{NOTICES.notAdded}</span> : state === "loading" ? "…" : gloss || (state === "offline" ? t("floating.noEntry") : "")}
         </div>
         <div style={{ display: "flex", gap: 6 }}>
-          <button data-fl-save onClick={save} disabled={isSaved} style={{ ...btn, background: isSaved ? c.selected : "transparent" }}>
+          <button data-fl-save onClick={save} disabled={isSaved || !lookupAllowsSave(state)} title={isSaved || lookupAllowsSave(state) ? undefined : NOTICES.dictionaryNotReady} style={{ ...btn, background: isSaved ? c.selected : "transparent" }}>
             <Star size={11} fill={isSaved ? "currentColor" : "none"} /> {t(isSaved ? "floating.saved" : "floating.save")}
           </button>
           <button data-fl-more onClick={() => { api.floatingCommand({ type: "more", word, sentence }); onClose(); }} style={btn}>{t("floating.more")}</button>
